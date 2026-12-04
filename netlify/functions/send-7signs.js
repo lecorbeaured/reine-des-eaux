@@ -3,6 +3,7 @@
 //   RESEND_API_KEY  – Resend API key
 //   RESEND_FROM_EMAIL (or FROM_EMAIL) – optional, e.g. "Know Mami Wata <guide@knowmamiwata.com>" (domain must be verified in Resend)
 //   NOTIFY_EMAIL    – optional, your inbox: gets a copy of every signup (and failures) so none are lost
+//   REPLY_TO        – optional, inbox that replies to the guide email go to
 //   SITE_URL        – optional, defaults to https://knowmamiwata.com
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -57,7 +58,7 @@ exports.handler = async (event) => {
   const resend = (msg) => fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(msg),
+    body: JSON.stringify(process.env.REPLY_TO ? { reply_to: process.env.REPLY_TO, ...msg } : msg),
   });
 
   // Copy to the site owner so every signup is recorded, even if delivery to the visitor fails.
