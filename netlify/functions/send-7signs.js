@@ -2,6 +2,7 @@
 // Required env vars (Netlify → Site configuration → Environment variables):
 //   RESEND_API_KEY  – Resend API key
 //   RESEND_FROM_EMAIL (or FROM_EMAIL) – optional, e.g. "Know Mami Wata <guide@knowmamiwata.com>" (domain must be verified in Resend)
+//   NOTIFY_EMAIL    – optional, your inbox: gets a copy of every signup (and failures) so none are lost
 //   SITE_URL        – optional, defaults to https://knowmamiwata.com
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -53,19 +54,37 @@ exports.handler = async (event) => {
   </div>`;
   const text = `${item.title}\n\nDownload your PDF here:\n${link}\n\nYou received this because this address was entered at knowmamiwata.com.`;
 
+  const resend = (msg) => fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(msg),
+  });
+
+  // Copy to the site owner so every signup is recorded, even if delivery to the visitor fails.
+  const notify = async (status) => {
+    const to = process.env.NOTIFY_EMAIL;
+    if (!to) return;
+    try {
+      await resend({
+        from, to: [to],
+        subject: `[${status}] ${isSample ? 'Sample' : '7 Signs'} signup: ${email}`,
+        text: `Signup: ${email}\nGuide: ${isSample ? 'sample' : '7 Signs'}\nStatus: ${status}\nTime: ${new Date().toISOString()}`,
+      });
+    } catch (err) { console.error('send-7signs: notify failed', err); }
+  };
+
   try {
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to: [email], subject: item.subject, html, text }),
-    });
+    const res = await resend({ from, to: [email], subject: item.subject, html, text });
     if (!res.ok) {
       console.error('send-7signs: Resend error', res.status, await res.text());
+      await notify('FAILED - send them the guide manually');
       return json(502, { success: false, error: 'Could not send email' });
     }
+    await notify('sent');
     return json(200, { success: true });
   } catch (err) {
     console.error('send-7signs: request failed', err);
+    await notify('FAILED - send them the guide manually');
     return json(502, { success: false, error: 'Could not send email' });
   }
 };
